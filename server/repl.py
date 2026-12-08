@@ -298,6 +298,16 @@ class Repl:
         try:
             resp: CommandResponse | Error = json.loads(raw)
         except json.JSONDecodeError:
+            # Process may have died (OOM/RLIMIT_AS/SIGKILL) before producing JSON.
+            rc = self.proc.returncode if self.proc else None
+            if not raw or not raw.strip():
+                detail = f"REPL process produced no output (exit={rc})"
+                if rc == -9 or rc == 137:
+                    detail += "; likely OOM killed (signal 9)"
+                elif rc is not None and rc != 0:
+                    detail += "; possible OOM/RLIMIT_AS or crash"
+                logger.error("REPL died before JSON response: %s", detail)
+                raise ReplError(detail)
             logger.error("JSON decode error: %r", raw)
             raise ReplError("JSON decode error")
 
