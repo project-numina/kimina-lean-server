@@ -156,7 +156,28 @@ async def run_checks(
             except Exception as e:
                 logger.exception("Snippet execution failed")
                 await manager.destroy_repl(repl)
-                raise HTTPException(500, str(e)) from e
+                uuid_hex = repl.uuid.hex
+                # Return structured error (preserves OOM/crash signal) instead of 500.
+                resp = ReplResponse(
+                    id=snippet.id,
+                    error=str(e),
+                    time=0.0,
+                    diagnostics={"repl_uuid": uuid_hex},
+                )
+                if db.connected:
+                    try:
+                        await prisma.proof.create(
+                            data={
+                                "id": snippet.id,
+                                "code": body,
+                                "time": 0.0,
+                                "error": str(e),
+                                "repl": {"connect": {"uuid": uuid_hex}},
+                            }  # type: ignore
+                        )
+                    except Exception:
+                        pass
+                return resp
             else:
                 logger.info(
                     "[{}] Response for [bold magenta]{}[/bold magenta] body →\n{}",
