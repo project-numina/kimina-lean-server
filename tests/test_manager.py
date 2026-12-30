@@ -1,7 +1,11 @@
+from typing import cast
+
 import pytest
+from kimina_client import Infotree, ReplResponse, Snippet
 
 from server.errors import NoAvailableReplError
 from server.manager import Manager
+from server.repl import Repl
 
 
 @pytest.mark.asyncio
@@ -62,3 +66,43 @@ async def test_get_repl_with_reuse() -> None:
 
     assert manager._busy == {repl3}
     assert manager._free == []
+
+
+class _RecordingRepl:
+    def __init__(self, header: str) -> None:
+        self.header = header
+        self.is_running = False
+        self.header_cmd_response: ReplResponse | None = None
+        self.sent: list[tuple[str, bool]] = []
+
+    async def start(self) -> None:
+        self.is_running = True
+
+    async def send_timeout(
+        self,
+        snippet: Snippet,
+        timeout: float,
+        is_header: bool = False,
+        infotree: Infotree | None = None,
+    ) -> ReplResponse:
+        self.sent.append((snippet.code, is_header))
+        return ReplResponse(id=snippet.id, response={"env": 0})
+
+
+@pytest.mark.asyncio
+async def test_prep_blank_header_initializes_environment() -> None:
+    manager = Manager(max_repls=1, max_repl_uses=3)
+    fake = _RecordingRepl(header="")
+    await manager.prep(cast(Repl, fake), snippet_id="s1", timeout=5, debug=False)
+    assert fake.sent == [("", True)]
+
+
+@pytest.mark.asyncio
+async def test_prep_non_blank_header_unchanged() -> None:
+    manager = Manager(max_repls=1, max_repl_uses=3)
+    fake = _RecordingRepl(header="import Std")
+    response = await manager.prep(
+        cast(Repl, fake), snippet_id="s1", timeout=5, debug=False
+    )
+    assert fake.sent == [("import Std", True)]
+    assert response is not None

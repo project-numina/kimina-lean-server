@@ -11,7 +11,6 @@ from loguru import logger
 from .errors import NoAvailableReplError, ReplError
 from .repl import Repl, close_verbose
 from .settings import settings
-from .utils import is_blank
 
 
 class Manager:
@@ -200,28 +199,26 @@ class Manager:
             logger.exception("Failed to start REPL: %s", e)
             raise ReplError("Failed to start REPL") from e
 
-        if not is_blank(repl.header):
-            try:
-                cmd_response = await repl.send_timeout(
-                    Snippet(id=f"{snippet_id}-header", code=repl.header),
-                    timeout=timeout,
-                    is_header=True,
-                )
-            except TimeoutError as e:
-                logger.error("Header command timed out")
-                raise e
-            except Exception as e:
-                logger.error("Failed to run header on REPL")
-                raise ReplError("Failed to run header on REPL") from e
+        try:
+            cmd_response = await repl.send_timeout(
+                Snippet(id=f"{snippet_id}-header", code=repl.header),
+                timeout=timeout,
+                is_header=True,
+            )
+        except TimeoutError as e:
+            logger.error("Header command timed out")
+            raise e
+        except Exception as e:
+            logger.error("Failed to run header on REPL")
+            raise ReplError("Failed to run header on REPL") from e
 
-            if not debug:
-                cmd_response.diagnostics = None
+        if not debug:
+            cmd_response.diagnostics = None
 
-            if cmd_response.error:
-                logger.error(f"Header command failed: {cmd_response.error}")
-                await self.destroy_repl(repl)
+        if cmd_response.error:
+            logger.error(f"Header command failed: {cmd_response.error}")
+            await self.destroy_repl(repl)
 
-            repl.header_cmd_response = cmd_response
+        repl.header_cmd_response = cmd_response
 
-            return cmd_response
-        return repl.header_cmd_response
+        return cmd_response
