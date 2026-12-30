@@ -168,9 +168,19 @@ def is_error(response: CommandResponse) -> bool:
 
 def has_sorry(response: CommandResponse) -> bool:
     sorries = response.get("sorries")
-    if sorries is None:
+    if sorries is not None and len(sorries) > 0:
+        return True
+    messages = response.get("messages")
+    if messages is None:
         return False
-    return len(sorries) > 0
+    return any(
+        m["severity"] == "warning"
+        and (
+            "declaration uses 'sorry'" in m["data"]
+            or "declaration uses `sorry`" in m["data"]
+        )
+        for m in messages
+    )
 
 
 def is_valid(response: CommandResponse) -> bool:
@@ -186,7 +196,8 @@ def is_sorry(response: CommandResponse) -> bool:
     - as an element in the `sorries` array
     - as a "warning" message with data `declaration uses 'sorry'`
 
-    We rely on the `sorries` array.
+    Some terms, such as `sorryAx` with `synthetic := true`, only produce the
+    warning and no entry in the `sorries` array, so both are checked.
     Having a non-empty `sorries` array is not enough to be a sorry.
     You also need to have no errors.
     """
